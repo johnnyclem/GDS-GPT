@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { useGameStore } from '../../store/gameStore';
+import { useSound } from '../../hooks';
 import { formatDate, formatMoney } from '../../utils/game';
 import { 
   Play, 
@@ -8,8 +9,11 @@ import {
   FolderKanban, 
   TrendingUp,
   Settings,
-  MessageSquare
+  MessageSquare,
+  Menu,
+  X
 } from 'lucide-react';
+import { useState } from 'react';
 
 interface LayoutProps {
   children: ReactNode;
@@ -19,6 +23,14 @@ interface LayoutProps {
 
 export function Layout({ children, activeTab, onTabChange }: LayoutProps) {
   const { date, cash, phase, isPaused, speed, setPaused, setSpeed, aiIntegration } = useGameStore();
+  const { playClick, playPhaseTransition } = useSound();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [prevPhase, setPrevPhase] = useState(phase);
+
+  if (phase !== prevPhase) {
+    setPrevPhase(phase);
+    playPhaseTransition();
+  }
 
   const tabs = [
     { id: 'dashboard', icon: TrendingUp, label: 'Dashboard' },
@@ -28,11 +40,54 @@ export function Layout({ children, activeTab, onTabChange }: LayoutProps) {
     { id: 'settings', icon: Settings, label: 'Settings' },
   ];
 
+  const handleTabChange = (tab: string) => {
+    playClick();
+    onTabChange(tab);
+    setMobileMenuOpen(false);
+  };
+
+  const handlePauseToggle = () => {
+    playClick();
+    setPaused(!isPaused);
+  };
+
+  const handleSpeedChange = (s: 1 | 2 | 3) => {
+    playClick();
+    setSpeed(s);
+  };
+
   return (
     <div className="flex h-screen bg-gray-900 text-white">
-      <aside className="w-64 bg-gray-800 flex flex-col">
+      {/* Mobile header */}
+      <div className="lg:hidden fixed top-0 left-0 right-0 h-14 bg-gray-800 flex items-center justify-between px-4 z-40">
+        <button
+          onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+          className="p-2 rounded-lg hover:bg-gray-700"
+        >
+          {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
+        </button>
+        <h1 className="text-lg font-bold text-emerald-400">AI Dev Takeover</h1>
+        <div className="w-10" />
+      </div>
+
+      {/* Mobile menu overlay */}
+      {mobileMenuOpen && (
+        <div 
+          className="lg:hidden fixed inset-0 bg-black/50 z-30"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+
+      {/* Sidebar */}
+      <aside className={`
+        fixed lg:static inset-y-0 left-0 z-40
+        w-64 bg-gray-800 flex flex-col
+        transform transition-transform duration-300 ease-in-out
+        ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
+        pt-14 lg:pt-0
+      `}>
         <div className="p-4 border-b border-gray-700">
-          <h1 className="text-xl font-bold text-emerald-400">AI Dev Takeover</h1>
+          <h1 className="text-xl font-bold text-emerald-400 hidden lg:block">AI Dev Takeover</h1>
           <p className="text-xs text-gray-400 mt-1">Phase {phase}</p>
         </div>
 
@@ -55,7 +110,7 @@ export function Layout({ children, activeTab, onTabChange }: LayoutProps) {
           {tabs.map((tab) => (
             <button
               key={tab.id}
-              onClick={() => onTabChange(tab.id)}
+              onClick={() => handleTabChange(tab.id)}
               className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg mb-1 transition-colors ${
                 activeTab === tab.id
                   ? 'bg-emerald-600 text-white'
@@ -71,7 +126,7 @@ export function Layout({ children, activeTab, onTabChange }: LayoutProps) {
         <div className="p-4 border-t border-gray-700">
           <div className="flex items-center justify-center gap-2">
             <button
-              onClick={() => setPaused(!isPaused)}
+              onClick={handlePauseToggle}
               className="p-2 rounded-lg bg-gray-700 hover:bg-gray-600 transition-colors"
             >
               {isPaused ? <Play size={20} /> : <Pause size={20} />}
@@ -79,7 +134,7 @@ export function Layout({ children, activeTab, onTabChange }: LayoutProps) {
             {[1, 2, 3].map((s) => (
               <button
                 key={s}
-                onClick={() => setSpeed(s as 1 | 2 | 3)}
+                onClick={() => handleSpeedChange(s as 1 | 2 | 3)}
                 className={`p-2 rounded-lg transition-colors ${
                   speed === s ? 'bg-emerald-600' : 'bg-gray-700 hover:bg-gray-600'
                 }`}
@@ -91,7 +146,7 @@ export function Layout({ children, activeTab, onTabChange }: LayoutProps) {
         </div>
       </aside>
 
-      <main className="flex-1 overflow-auto">
+      <main className="flex-1 overflow-auto pt-14 lg:pt-0">
         {children}
       </main>
     </div>

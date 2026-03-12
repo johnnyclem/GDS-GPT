@@ -1,15 +1,32 @@
-import { useState } from 'react';
-import { useGameLoop } from './hooks';
+import { useState, useEffect } from 'react';
+import { useGameLoop, useSound } from './hooks';
 import { Layout } from './components/layout';
 import { Dashboard } from './components/dashboard';
 import { StaffList } from './components/staff';
 import { ProjectList } from './components/project';
-import { StaffChat } from './components/modals';
+import { StaffChat, EventModal } from './components/modals';
 import { Settings } from './components/ui';
 
 function App() {
   const [activeTab, setActiveTab] = useState('dashboard');
+  const { initSound } = useSound();
   useGameLoop();
+
+  useEffect(() => {
+    const handleFirstInteraction = () => {
+      initSound();
+      window.removeEventListener('click', handleFirstInteraction);
+      window.removeEventListener('keydown', handleFirstInteraction);
+    };
+    
+    window.addEventListener('click', handleFirstInteraction);
+    window.addEventListener('keydown', handleFirstInteraction);
+    
+    return () => {
+      window.removeEventListener('click', handleFirstInteraction);
+      window.removeEventListener('keydown', handleFirstInteraction);
+    };
+  }, [initSound]);
 
   const renderContent = () => {
     switch (activeTab) {
@@ -29,9 +46,12 @@ function App() {
   };
 
   return (
-    <Layout activeTab={activeTab} onTabChange={setActiveTab}>
-      {renderContent()}
-    </Layout>
+    <>
+      <Layout activeTab={activeTab} onTabChange={setActiveTab}>
+        {renderContent()}
+      </Layout>
+      <EventModal />
+    </>
   );
 }
 

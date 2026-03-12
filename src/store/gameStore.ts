@@ -10,6 +10,7 @@ import type {
   AIIntegration,
 } from '../types';
 import { generateId, getInitialStaff, getInitialMarketTrends } from '../utils/game';
+import { checkEvents, createNewsFromEvent, getRandomFlavorNews, type NarrativeEvent } from '../utils/events';
 
 interface GameStore extends GameState {
   tick: () => void;
@@ -30,6 +31,8 @@ interface GameStore extends GameState {
   resetGame: () => void;
   updateSettings: (settings: Partial<GameState['settings']>) => void;
   advancePhase: () => void;
+  applyEventChoice: (event: NarrativeEvent, choiceId: string) => void;
+  pendingEvents: NarrativeEvent[];
 }
 
 const initialAIIntegration: AIIntegration = {
@@ -80,6 +83,7 @@ export const useGameStore = create<GameStore>()(
   persist(
     (set, get) => ({
       ...initialState,
+      pendingEvents: [],
 
       tick: () => {
         const state = get();
@@ -101,12 +105,12 @@ export const useGameStore = create<GameStore>()(
           let bugGain = 0;
 
           assignedStaff.forEach(staff => {
-            const speedMultiplier = staff.isAugmented ? (1 + (state.aiIntegration.level * 0.1)) : 1;
+            const speedMultiplier = staff.isAugmented ? (1 + (state.aiIntegration.level * 0.08)) : 1;
             const hallucinationChance = staff.isAugmented ? getHallucinationChance(staff, state.aiIntegration.level) : 0;
 
-            codeGain += staff.skills.programming * speedMultiplier * (staff.isBot ? 1.5 : 1);
-            designGain += staff.skills.design * speedMultiplier * (staff.isBot ? 1.5 : 1);
-            creativityGain += staff.skills.creativity * (staff.isAugmented ? 0.7 : 1);
+            codeGain += staff.skills.programming * speedMultiplier * (staff.isBot ? 1.3 : 1);
+            designGain += staff.skills.design * speedMultiplier * (staff.isBot ? 1.3 : 1);
+            creativityGain += staff.skills.creativity * (staff.isAugmented ? 0.75 : 1);
             
             if (Math.random() < hallucinationChance) {
               bugGain += 1;
@@ -120,7 +124,7 @@ export const useGameStore = create<GameStore>()(
               code: project.progress.code + codeGain,
               design: project.progress.design + designGain,
               creativity: project.progress.creativity + creativityGain,
-              bugs: Math.max(0, project.progress.bugs + bugGain - 0.5),
+              bugs: Math.max(0, project.progress.bugs + bugGain - 0.3),
             },
           };
         });
@@ -137,23 +141,31 @@ export const useGameStore = create<GameStore>()(
                 p.id === project.id ? { ...p, status: 'testing' as const } : p
               ),
             }));
+            get().addNews({
+              title: `${project.name} Ready for Testing`,
+              content: 'Development is complete. Time for QA!',
+              type: 'milestone',
+            });
           }
         });
 
         // Process weekly sales for released projects
         if (newDay % 7 === 0) {
           const salesRevenue = state.releasedProjects.reduce((total, project) => {
-            const baseSales = 1000;
+            const baseSales = 800;
             const scoreMultiplier = (project.reviewScore || 50) / 50;
-            const hypeMultiplier = 1 + (project.hype * 0.1);
-            const weeklyRevenue = Math.floor(baseSales * scoreMultiplier * hypeMultiplier);
+            const hypeMultiplier = 1 + (project.hype * 0.08);
+            const agePenalty = Math.max(0.3, 1 - (newDay - (project.releaseDate ? 1 : 0)) * 0.001);
+            const weeklyRevenue = Math.floor(baseSales * scoreMultiplier * hypeMultiplier * agePenalty);
             return total + weeklyRevenue;
           }, 0);
 
-          set(state => ({
-            cash: state.cash + salesRevenue,
-            totalRevenueGained: state.totalRevenueGained + salesRevenue,
-          }));
+          if (salesRevenue > 0) {
+            set(state => ({
+              cash: state.cash + salesRevenue,
+              totalRevenueGained: state.totalRevenueGained + salesRevenue,
+            }));
+          }
         }
 
         // Monthly market trend changes
@@ -171,13 +183,18 @@ export const useGameStore = create<GameStore>()(
         if (newDate.getDate() === 1 && newDay > 1) {
           const totalSalaries = state.staff.reduce((total, staff) => total + staff.salary, 0);
           set(state => ({ cash: state.cash - totalSalaries }));
+          get().addNews({
+            title: 'Monthly Salaries Paid',
+            content: `Total payroll: $${totalSalaries.toLocaleString()}`,
+            type: 'event',
+          });
         }
 
-        // Morale decay for humans
+        // Morale decay for humans (reduced rate for balance)
         set(state => ({
           staff: state.staff.map(s => {
             if (s.type === 'human') {
-              const moraleDecay = s.isAugmented ? 2 : 0.5;
+              const moraleDecay = s.isAugmented ? 1.5 : 0.3;
               const newMorale = Math.max(0, s.morale - moraleDecay);
               return { 
                 ...s, 
@@ -188,8 +205,65 @@ export const useGameStore = create<GameStore>()(
           }),
           totalHumanMoraleLost: state.totalHumanMoraleLost + 
             state.staff.filter(s => s.type === 'human')
-              .reduce((total, s) => total + (s.isAugmented ? 1.5 : 0.5), 0),
+              .reduce((total, s) => total + (s.isAugmented ? 1 : 0.3), 0),
         }));
+
+        // Check for narrative events
+        const humanCount = state.staff.filter(s => s.type === 'human').length;
+        const aiCount = state.staff.filter(s => s.type === 'ai').length;
+        const avgMorale = humanCount > 0 
+          ? state.staff.filter(s => s.type === 'human').reduce((sum, s) => sum + s.morale, 0) / humanCount
+          : 0;
+
+        const eventCondition = {
+          day: newDay,
+          cash: state.cash,
+          reputation: state.reputation,
+          humanCount,
+          aiCount,
+          aiLevel: state.aiIntegration.level,
+          avgMorale,
+          projectCount: state.projects.length,
+          releasedCount: state.releasedProjects.length,
+          phase: state.phase,
+        };
+
+        // Trigger random flavor news occasionally
+        if (Math.random() < 0.02 && newDay % 7 === 0) {
+          const flavorNews = getRandomFlavorNews(state.phase);
+          get().addNews(flavorNews);
+        }
+
+        // Check for triggered events (limit to one per day)
+        const triggeredEvents = checkEvents(eventCondition);
+        const unprocessedEvent = triggeredEvents.find(e => 
+          !state.events.some(se => se.id === e.id && se.isResolved)
+        );
+        
+        if (unprocessedEvent && Math.random() < 0.3) {
+          if (unprocessedEvent.choices && unprocessedEvent.choices.length > 0) {
+            // Event with choices - add to pending
+            set(state => ({
+              pendingEvents: [...state.pendingEvents, unprocessedEvent],
+            }));
+          } else {
+            // Auto-resolve event with effects
+            get().addNews(createNewsFromEvent(unprocessedEvent));
+            if (unprocessedEvent.effects) {
+              unprocessedEvent.effects.forEach(effect => {
+                applyEffect(set, effect);
+              });
+            }
+            set(state => ({
+              events: [...state.events, { 
+                id: unprocessedEvent.id, 
+                type: unprocessedEvent.type, 
+                triggerDate: new Date(state.date), 
+                isResolved: true 
+              }],
+            }));
+          }
+        }
 
         // Check for phase transitions
         checkPhaseTransition(set, get);
@@ -320,6 +394,9 @@ export const useGameStore = create<GameStore>()(
           reviewScore,
         };
 
+        // AI integration increases with each release
+        const aiIncrease = state.staff.filter(s => s.isAugmented || s.type === 'ai').length > 0 ? 2 : 0;
+
         set(state => ({
           projects: state.projects.filter(p => p.id !== projectId),
           releasedProjects: [...state.releasedProjects, releasedProject],
@@ -327,6 +404,10 @@ export const useGameStore = create<GameStore>()(
             s.assignedProjectId === projectId ? { ...s, assignedProjectId: null } : s
           ),
           reputation: state.reputation + Math.floor((reviewScore - 50) / 5),
+          aiIntegration: {
+            ...state.aiIntegration,
+            level: state.aiIntegration.level + aiIncrease,
+          },
           newsFeed: [
             {
               id: generateId(),
@@ -388,9 +469,29 @@ export const useGameStore = create<GameStore>()(
 
       toggleAIAugmentation: (staffId) => {
         set(state => ({
-          staff: state.staff.map(s =>
-            s.id === staffId ? { ...s, isAugmented: !s.isAugmented } : s
-          ),
+          staff: state.staff.map(s => {
+            if (s.id === staffId) {
+              const newAugmented = !s.isAugmented;
+              return { 
+                ...s, 
+                isAugmented: newAugmented,
+                aiTools: newAugmented ? [{ 
+                  id: 'copilot', 
+                  name: 'GitHub Copilot',
+                  type: 'copilot' as const,
+                  strength: 0.8,
+                  hallucinationRate: 0.05,
+                  iconEmoji: '🤖',
+                  description: 'AI-powered code completion'
+                }] : [],
+              };
+            }
+            return s;
+          }),
+          aiIntegration: {
+            ...state.aiIntegration,
+            level: state.aiIntegration.level + 1,
+          },
         }));
       },
 
@@ -402,8 +503,27 @@ export const useGameStore = create<GameStore>()(
         }));
       },
 
+      applyEventChoice: (event, choiceId) => {
+        const choice = event.choices?.find(c => c.id === choiceId);
+        if (choice) {
+          choice.effects.forEach(effect => {
+            applyEffect(set, effect);
+          });
+        }
+        get().addNews(createNewsFromEvent(event));
+        set(state => ({
+          pendingEvents: state.pendingEvents.filter(e => e.id !== event.id),
+          events: [...state.events, { 
+            id: event.id, 
+            type: event.type, 
+            triggerDate: new Date(state.date), 
+            isResolved: true 
+          }],
+        }));
+      },
+
       resetGame: () => {
-        set(initialState);
+        set({ ...initialState, pendingEvents: [] });
       },
 
       updateSettings: (settings) => {
@@ -443,27 +563,55 @@ export const useGameStore = create<GameStore>()(
   )
 );
 
+function applyEffect(set: (partial: Partial<GameState> | ((state: GameState) => Partial<GameState>)) => void, effect: { type: string; value: number }) {
+  switch (effect.type) {
+    case 'cash':
+      set((state: GameState) => ({ cash: state.cash + effect.value }));
+      break;
+    case 'reputation':
+      set((state: GameState) => ({ reputation: Math.max(0, Math.min(100, state.reputation + effect.value)) }));
+      break;
+    case 'morale':
+      set((state: GameState) => ({
+        staff: state.staff.map(s => 
+          s.type === 'human' 
+            ? { ...s, morale: Math.max(0, Math.min(100, s.morale + effect.value)) }
+            : s
+        ),
+      }));
+      break;
+    case 'aiLevel':
+      set((state: GameState) => ({
+        aiIntegration: {
+          ...state.aiIntegration,
+          level: Math.max(0, state.aiIntegration.level + effect.value),
+        },
+      }));
+      break;
+  }
+}
+
 function getHallucinationChance(staff: Staff, aiLevel: number): number {
   if (!staff.isAugmented || staff.aiTools.length === 0) return 0;
-  const baseChance = 0.05;
+  const baseChance = 0.03;
   const toolChance = staff.aiTools.reduce((total, tool) => total + tool.hallucinationRate, 0);
-  return baseChance + (toolChance * aiLevel * 0.01);
+  return baseChance + (toolChance * aiLevel * 0.005);
 }
 
 function calculateProjectScore(project: Project, _staff: Staff[], aiLevel: number): number {
   const codeScore = Math.min(100, (project.progress.code / project.requirements.code) * 100);
   const designScore = Math.min(100, (project.progress.design / project.requirements.design) * 100);
   const creativityScore = Math.min(100, (project.progress.creativity / project.requirements.creativity) * 100);
-  const bugPenalty = project.progress.bugs * 2;
+  const bugPenalty = project.progress.bugs * 1.5;
   
   const baseScore = (codeScore + designScore + creativityScore) / 3;
-  const aiBonus = project.aiContribution * 0.1 * aiLevel;
+  const aiBonus = project.aiContribution * 0.05 * aiLevel;
   
   return Math.max(0, Math.min(100, baseScore - bugPenalty + aiBonus));
 }
 
 function calculateReviewScore(projectScore: number, hallucinationBugs: number): number {
-  const hallucinationPenalty = hallucinationBugs * 5;
+  const hallucinationPenalty = hallucinationBugs * 3;
   return Math.max(0, Math.min(100, Math.round(projectScore - hallucinationPenalty)));
 }
 
@@ -481,7 +629,7 @@ function checkPhaseTransition(set: SetFunction, get: () => GameStore) {
     });
   }
   
-  if (state.phase === 2 && state.staff.filter(s => s.type === 'ai').length >= 3) {
+  if (state.phase === 2 && state.staff.filter(s => s.type === 'ai').length >= 2) {
     set({ phase: 3 as GamePhase });
     get().addNews({
       title: 'The AI Workforce',
@@ -501,8 +649,8 @@ function checkPhaseTransition(set: SetFunction, get: () => GameStore) {
 }
 
 function generateNewCandidates(count: number, phase: GamePhase): Candidate[] {
-  const names = ['Alex Chen', 'Jordan Lee', 'Sam Taylor', 'Morgan Reed', 'Casey Kim', 'Riley Park'];
-  const dialects = ['Sarcastic Senior', 'Caffeinated Junior', 'Zen Master', 'Panic Prone', 'Over Enthusiastic'];
+  const names = ['Alex Chen', 'Jordan Lee', 'Sam Taylor', 'Morgan Reed', 'Casey Kim', 'Riley Park', 'Jamie Brooks', 'Taylor Quinn'];
+  const dialects = ['Sarcastic Senior', 'Caffeinated Junior', 'Zen Master', 'Panic Prone', 'Over Enthusiastic', 'Cynical Veteran'];
   const roles = ['developer', 'designer', 'producer', 'writer', 'sound'] as const;
   
   return Array.from({ length: count }, () => ({
@@ -518,7 +666,9 @@ function generateNewCandidates(count: number, phase: GamePhase): Candidate[] {
       speed: (Math.floor(Math.random() * 5) + 1) as 1|2|3|4|5,
       debugging: (Math.floor(Math.random() * 5) + 1) as 1|2|3|4|5,
     },
-    salary: 3000 + Math.floor(Math.random() * 5000),
+    salary: phase >= 3 && Math.random() > 0.5 
+      ? 1500 + Math.floor(Math.random() * 2000)
+      : 3000 + Math.floor(Math.random() * 5000),
     biography: 'A talented developer looking for new opportunities.',
     dialect: dialects[Math.floor(Math.random() * dialects.length)],
     avatar: '👤',

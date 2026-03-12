@@ -1,25 +1,45 @@
 import { useState } from 'react';
 import { useGameStore } from '../../store/gameStore';
+import { useSound } from '../../hooks';
 import { formatMoney, getSkillColor, getMoraleColor } from '../../utils/game';
 import { UserPlus, Cpu, User, Zap, X } from 'lucide-react';
 import type { Staff, Candidate } from '../../types';
 
 export function StaffList() {
   const { staff, candidates, generateCandidates, hireStaff, fireStaff, cash } = useGameStore();
+  const { playClick, playSuccess, playError, playWarning } = useSound();
   const [showHireModal, setShowHireModal] = useState(false);
 
   const humanStaff = staff.filter(s => s.type === 'human');
   const aiStaff = staff.filter(s => s.type === 'ai');
+
+  const handleOpenHireModal = () => {
+    playClick();
+    generateCandidates();
+    setShowHireModal(true);
+  };
+
+  const handleHire = (id: string, salary: number) => {
+    if (cash >= salary * 2) {
+      playSuccess();
+      hireStaff(id);
+      setShowHireModal(false);
+    } else {
+      playError();
+    }
+  };
+
+  const handleFire = (id: string) => {
+    playWarning();
+    fireStaff(id);
+  };
 
   return (
     <div className="p-6 space-y-6">
       <div className="flex justify-between items-center">
         <h2 className="text-2xl font-bold">Staff Management</h2>
         <button
-          onClick={() => {
-            generateCandidates();
-            setShowHireModal(true);
-          }}
+          onClick={handleOpenHireModal}
           className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 px-4 py-2 rounded-lg transition-colors"
         >
           <UserPlus size={18} />
@@ -27,7 +47,7 @@ export function StaffList() {
         </button>
       </div>
 
-      <div className="grid grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-gray-800 rounded-lg p-4">
           <h3 className="text-lg font-semibold mb-3 flex items-center gap-2">
             <User size={20} />
@@ -35,7 +55,7 @@ export function StaffList() {
           </h3>
           <div className="space-y-2">
             {humanStaff.map((s) => (
-              <StaffCard key={s.id} staff={s} onFire={fireStaff} />
+              <StaffCard key={s.id} staff={s} onFire={handleFire} />
             ))}
             {humanStaff.length === 0 && (
               <p className="text-gray-400 text-sm">No human staff remaining...</p>
@@ -50,7 +70,7 @@ export function StaffList() {
           </h3>
           <div className="space-y-2">
             {aiStaff.map((s) => (
-              <StaffCard key={s.id} staff={s} onFire={fireStaff} />
+              <StaffCard key={s.id} staff={s} onFire={handleFire} />
             ))}
             {aiStaff.length === 0 && (
               <p className="text-gray-400 text-sm">No AI workers yet. Keep advancing AI integration!</p>
@@ -63,11 +83,11 @@ export function StaffList() {
         <HireModal
           candidates={candidates}
           cash={cash}
-          onHire={(id) => {
-            hireStaff(id);
+          onHire={handleHire}
+          onClose={() => {
+            playClick();
             setShowHireModal(false);
           }}
-          onClose={() => setShowHireModal(false)}
         />
       )}
     </div>
@@ -81,7 +101,17 @@ interface StaffCardProps {
 
 function StaffCard({ staff, onFire }: StaffCardProps) {
   const { toggleAIAugmentation, aiIntegration, projects } = useGameStore();
+  const { playClick, playWarning } = useSound();
   const project = projects.find(p => p.id === staff.assignedProjectId);
+
+  const handleToggleAI = () => {
+    if (staff.isAugmented) {
+      playWarning();
+    } else {
+      playClick();
+    }
+    toggleAIAugmentation(staff.id);
+  };
 
   return (
     <div className={`bg-gray-700 rounded-lg p-3 ${staff.type === 'ai' ? 'border border-cyan-800' : ''}`}>
@@ -96,7 +126,7 @@ function StaffCard({ staff, onFire }: StaffCardProps) {
         <div className="flex items-center gap-2">
           {staff.type === 'human' && aiIntegration.level > 0 && (
             <button
-              onClick={() => toggleAIAugmentation(staff.id)}
+              onClick={handleToggleAI}
               className={`p-1.5 rounded transition-colors ${
                 staff.isAugmented 
                   ? 'bg-cyan-600 text-white' 
@@ -176,13 +206,13 @@ function StaffCard({ staff, onFire }: StaffCardProps) {
 interface HireModalProps {
   candidates: Candidate[];
   cash: number;
-  onHire: (id: string) => void;
+  onHire: (id: string, salary: number) => void;
   onClose: () => void;
 }
 
 function HireModal({ candidates, cash, onHire, onClose }: HireModalProps) {
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
       <div className="bg-gray-800 rounded-lg p-6 w-full max-w-2xl max-h-[80vh] overflow-y-auto">
         <div className="flex justify-between items-center mb-4">
           <h3 className="text-xl font-bold">Hire Candidates</h3>
@@ -202,7 +232,7 @@ function HireModal({ candidates, cash, onHire, onClose }: HireModalProps) {
                   candidate.type === 'ai' ? 'border border-cyan-800' : ''
                 }`}
               >
-                <div className="flex items-start justify-between">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                   <div className="flex items-center gap-3">
                     <span className="text-2xl">{candidate.avatar}</span>
                     <div>
@@ -213,7 +243,7 @@ function HireModal({ candidates, cash, onHire, onClose }: HireModalProps) {
                     </div>
                   </div>
                   <button
-                    onClick={() => onHire(candidate.id)}
+                    onClick={() => onHire(candidate.id, candidate.salary)}
                     disabled={cash < candidate.salary * 2}
                     className={`px-3 py-1 rounded text-sm transition-colors ${
                       cash >= candidate.salary * 2
@@ -221,7 +251,7 @@ function HireModal({ candidates, cash, onHire, onClose }: HireModalProps) {
                         : 'bg-gray-600 text-gray-400 cursor-not-allowed'
                     }`}
                   >
-                    Hire ({formatMoney(candidate.salary * 2)} signing bonus)
+                    Hire ({formatMoney(candidate.salary * 2)})
                   </button>
                 </div>
 

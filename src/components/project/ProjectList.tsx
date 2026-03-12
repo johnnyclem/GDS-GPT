@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useGameStore } from '../../store/gameStore';
+import { useSound } from '../../hooks';
 import { Plus, Play, Users, Bug, Zap } from 'lucide-react';
 import type { ProjectGenre, ProjectPlatform, Project } from '../../types';
 
@@ -8,17 +9,32 @@ const PLATFORMS: ProjectPlatform[] = ['pc', 'console', 'mobile', 'web'];
 
 export function ProjectList() {
   const { projects, releasedProjects, staff, createProject, releaseProject, assignStaffToProject } = useGameStore();
+  const { playClick, playSuccess, playCoin } = useSound();
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
 
   const activeProjects = projects.filter(p => p.status !== 'released');
+
+  const handleCreateProject = (data: Parameters<typeof createProject>[0]) => {
+    playSuccess();
+    createProject(data);
+    setShowCreateModal(false);
+  };
+
+  const handleReleaseProject = (projectId: string) => {
+    playCoin();
+    releaseProject(projectId);
+  };
 
   return (
     <div className="p-6 space-y-6">
       <div className="flex justify-between items-center">
         <h2 className="text-2xl font-bold">Projects</h2>
         <button
-          onClick={() => setShowCreateModal(true)}
+          onClick={() => {
+            playClick();
+            setShowCreateModal(true);
+          }}
           className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 px-4 py-2 rounded-lg transition-colors"
         >
           <Plus size={18} />
@@ -26,7 +42,7 @@ export function ProjectList() {
         </button>
       </div>
 
-      <div className="grid grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-gray-800 rounded-lg p-4">
           <h3 className="text-lg font-semibold mb-3">In Development ({activeProjects.length})</h3>
           <div className="space-y-3">
@@ -34,7 +50,10 @@ export function ProjectList() {
               <div 
                 key={project.id} 
                 className="bg-gray-700 rounded-lg p-4 cursor-pointer hover:bg-gray-600 transition-colors"
-                onClick={() => setSelectedProject(project)}
+                onClick={() => {
+                  playClick();
+                  setSelectedProject(project);
+                }}
               >
                 <div className="flex justify-between items-start">
                   <div>
@@ -88,7 +107,7 @@ export function ProjectList() {
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
-                      releaseProject(project.id);
+                      handleReleaseProject(project.id);
                     }}
                     className="mt-3 w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 px-3 py-2 rounded text-sm transition-colors"
                   >
@@ -137,8 +156,11 @@ export function ProjectList() {
 
       {showCreateModal && (
         <CreateProjectModal
-          onClose={() => setShowCreateModal(false)}
-          onCreate={createProject}
+          onClose={() => {
+            playClick();
+            setShowCreateModal(false);
+          }}
+          onCreate={handleCreateProject}
         />
       )}
 
@@ -146,8 +168,14 @@ export function ProjectList() {
         <ProjectDetailModal
           project={selectedProject}
           staff={staff}
-          onAssign={assignStaffToProject}
-          onClose={() => setSelectedProject(null)}
+          onAssign={(staffId, projectId) => {
+            playClick();
+            assignStaffToProject(staffId, projectId);
+          }}
+          onClose={() => {
+            playClick();
+            setSelectedProject(null);
+          }}
         />
       )}
     </div>
@@ -225,11 +253,10 @@ function CreateProjectModal({ onClose, onCreate }: CreateProjectModalProps) {
         polish: 30 + Math.floor(Math.random() * 30),
       },
     });
-    onClose();
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
       <div className="bg-gray-800 rounded-lg p-6 w-full max-w-md">
         <h3 className="text-xl font-bold mb-4">Create New Project</h3>
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -307,7 +334,7 @@ function ProjectDetailModal({ project, staff, onAssign, onClose }: ProjectDetail
   const availableStaff = staff.filter(s => !project.assignedStaffIds.includes(s.id) && s.assignedProjectId === null);
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
       <div className="bg-gray-800 rounded-lg p-6 w-full max-w-lg">
         <div className="flex justify-between items-start mb-4">
           <div>

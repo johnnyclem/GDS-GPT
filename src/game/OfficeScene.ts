@@ -320,6 +320,22 @@ export class OfficeScene extends Phaser.Scene {
       callback: () => this.makeWorkersWander(),
       loop: true,
     })
+    
+    this.time.addEvent({
+      delay: 8000,
+      callback: () => this.makeWorkersSpeak(),
+      loop: true,
+    })
+  }
+
+  private makeWorkersSpeak(): void {
+    const workerArray = Array.from(this.workers.values())
+    if (workerArray.length === 0) return
+    
+    const randomWorker = workerArray[Math.floor(Math.random() * workerArray.length)]
+    if (randomWorker.currentState !== 'walking') {
+      randomWorker.showRandomSpeech()
+    }
   }
 
   private makeWorkersWander(): void {
@@ -377,6 +393,15 @@ export class OfficeScene extends Phaser.Scene {
         if (worker) {
           const pos = worker.getPosition()
           this.occupiedPositions.delete(`${pos.col},${pos.row}`)
+          
+          const deskIndex = this.furniture.findIndex(
+            f => f.type === 'desk' && f.col === pos.col && f.row === pos.row
+          )
+          if (deskIndex !== -1) {
+            this.furniture[deskIndex].container.destroy()
+            this.furniture.splice(deskIndex, 1)
+          }
+          
           worker.destroy()
           this.workers.delete(id)
         }
@@ -438,6 +463,13 @@ export class OfficeScene extends Phaser.Scene {
     const worker = this.workers.get(staffId)
     if (worker) {
       worker.showSpeechBubble(text, duration)
+    }
+  }
+
+  public showWorkerBug(staffId: string): void {
+    const worker = this.workers.get(staffId)
+    if (worker) {
+      worker.showBugIndicator()
     }
   }
 

@@ -25,6 +25,8 @@ export class OfficeWorker extends Phaser.GameObjects.Container {
   private emotionBubble: Phaser.GameObjects.Container | null = null
   private glowEffect: Phaser.GameObjects.Graphics | null = null
   private textField: Phaser.GameObjects.Text | null = null
+  private projectIndicator: Phaser.GameObjects.Container | null = null
+  private bugIndicator: Phaser.GameObjects.Container | null = null
   
   private currentCol: number
   private currentRow: number
@@ -329,6 +331,7 @@ export class OfficeWorker extends Phaser.GameObjects.Container {
   public updateFromStaff(staff: Staff): void {
     this.staff = staff
     this.setAIAugmented(staff.isAugmented || false)
+    this.setProjectAssigned(!!staff.assignedProjectId)
     
     if (staff.assignedProjectId) {
       this.setWorkerState('working')
@@ -339,6 +342,71 @@ export class OfficeWorker extends Phaser.GameObjects.Container {
     } else {
       this.setWorkerState('idle')
     }
+  }
+
+  private setProjectAssigned(assigned: boolean): void {
+    if (assigned && !this.projectIndicator) {
+      this.projectIndicator = this.scene.add.container(20, -55)
+      
+      const bg = this.scene.add.graphics()
+      bg.fillStyle(0x3b82f6, 0.9)
+      bg.fillCircle(0, 0, 8)
+      
+      const icon = this.scene.add.text(0, 0, '💼', { fontSize: '10px' })
+      icon.setOrigin(0.5)
+      
+      this.projectIndicator.add([bg, icon])
+      this.add(this.projectIndicator)
+    } else if (!assigned && this.projectIndicator) {
+      this.projectIndicator.destroy()
+      this.projectIndicator = null
+    }
+  }
+
+  public showBugIndicator(): void {
+    if (this.bugIndicator) return
+    
+    this.bugIndicator = this.scene.add.container(-20, -55)
+    
+    const bg = this.scene.add.graphics()
+    bg.fillStyle(0xef4444, 0.9)
+    bg.fillCircle(0, 0, 8)
+    
+    const icon = this.scene.add.text(0, 0, '🐛', { fontSize: '10px' })
+    icon.setOrigin(0.5)
+    
+    this.bugIndicator.add([bg, icon])
+    this.add(this.bugIndicator)
+    
+    this.scene.tweens.add({
+      targets: this.bugIndicator,
+      y: -60,
+      duration: 200,
+      yoyo: true,
+      repeat: 2,
+      onComplete: () => {
+        this.scene.time.delayedCall(2000, () => {
+          this.bugIndicator?.destroy()
+          this.bugIndicator = null
+        })
+      }
+    })
+  }
+
+  public showRandomSpeech(): void {
+    const speeches = [
+      "Need more coffee...",
+      "This bug is tricky!",
+      "Almost done!",
+      "Great progress today!",
+      " deadline approaching...",
+      "Can someone review this?",
+      "AI is helping a lot!",
+      "I miss the old days...",
+    ]
+    
+    const text = speeches[Math.floor(Math.random() * speeches.length)]
+    this.showSpeechBubble(text, 2500)
   }
 
   public getPosition(): { col: number; row: number } {

@@ -1,3 +1,6 @@
 export { default as GameCanvas } from './GameCanvas'
 export { default as GameHUD } from './GameHUD'
 export { default as ContextMenu } from './ContextMenu'
+export { default as NewsPanel } from './NewsPanel'
+export { default as HiringPanel } from './HiringPanel'
+export { default as ProjectsPanel } from './ProjectsPanel'

@@ -1,11 +1,14 @@
 import { useState, useCallback } from 'react'
-import { GameCanvas, GameHUD } from './components/game'
+import { GameCanvas, GameHUD, NewsPanel, HiringPanel, ProjectsPanel } from './components/game'
 import { EventModal } from './components/modals'
 import { useGameStore } from './store/gameStore'
+import { useGameLoop } from './hooks/useGameLoop'
 
 type ViewMode = 'office' | 'dashboard' | 'staff' | 'projects' | 'settings'
 
 export default function App() {
+  useGameLoop()
+  
   const [activeView, setActiveView] = useState<ViewMode>('office')
   const isPaused = useGameStore(state => state.isPaused)
   const setPaused = useGameStore(state => state.setPaused)
@@ -28,6 +31,9 @@ export default function App() {
             onPause={handlePause}
             onSpeedChange={handleSpeedChange}
           />
+          <NewsPanel />
+          <HiringPanel />
+          <ProjectsPanel />
           
           <div className="absolute bottom-4 left-4 z-40">
             <div className="bg-gray-900/80 backdrop-blur-sm rounded-lg border border-gray-700 p-2 flex gap-1">

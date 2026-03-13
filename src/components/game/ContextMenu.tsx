@@ -11,6 +11,7 @@ interface ContextMenuProps {
   onAssignProject: (projectId: string) => void
   onToggleAugmentation: () => void
   onFire: () => void
+  onChat: () => void
   onClose: () => void
 }
 
@@ -24,6 +25,7 @@ export default function ContextMenu({
   onAssignProject,
   onToggleAugmentation,
   onFire,
+  onChat,
   onClose,
 }: ContextMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null)
@@ -114,6 +116,14 @@ export default function ContextMenu({
           <span className={isAugmented ? 'text-cyan-400' : 'text-gray-300'}>
             {isAugmented ? 'Disable AI Tools' : 'Enable AI Tools'}
           </span>
+        </button>
+
+        <button
+          onClick={onChat}
+          className="w-full px-3 py-2 text-left text-sm hover:bg-gray-700 flex items-center gap-2"
+        >
+          <span>💬</span>
+          <span className="text-gray-300">Chat with {staffName.split(' ')[0]}</span>
         </button>
 
         <div className="border-t border-gray-700 my-1" />

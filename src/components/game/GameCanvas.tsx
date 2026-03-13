@@ -4,6 +4,7 @@ import { OfficeScene } from '../../game/OfficeScene'
 import { StateBridge } from '../../game/StateBridge'
 import { useGameStore } from '../../store/gameStore'
 import ContextMenu from './ContextMenu'
+import ChatModal from './ChatModal'
 import type { Staff } from '../../types/staff'
 
 interface ContextMenuState {
@@ -13,6 +14,11 @@ interface ContextMenuState {
   staffId: string | null
   staffName: string
   staffRole: string
+}
+
+interface ChatModalState {
+  open: boolean
+  staff: Staff | null
 }
 
 export default function GameCanvas() {
@@ -32,6 +38,11 @@ export default function GameCanvas() {
     staffRole: '',
   })
   
+  const [chatModal, setChatModal] = useState<ChatModalState>({
+    open: false,
+    staff: null,
+  })
+  
   const staff = useGameStore(state => state.staff)
   const phase = useGameStore(state => state.phase)
   const releasedProjects = useGameStore(state => state.releasedProjects)
@@ -40,7 +51,6 @@ export default function GameCanvas() {
   const toggleAIAugmentation = useGameStore(state => state.toggleAIAugmentation)
   const fireStaff = useGameStore(state => state.fireStaff)
   
-  // Keep staff ref updated
   useEffect(() => {
     staffRef.current = staff
   }, [staff])
@@ -118,7 +128,6 @@ export default function GameCanvas() {
 
   useEffect(() => {
     if (!sceneRef.current) return
-    
     sceneRef.current.updateStaff(staff)
   }, [staff])
 
@@ -153,8 +162,22 @@ export default function GameCanvas() {
     }
   }
 
+  const handleChat = () => {
+    if (contextMenu.staffId) {
+      const worker = staff.find(s => s.id === contextMenu.staffId)
+      if (worker) {
+        setChatModal({ open: true, staff: worker })
+        setContextMenu(prev => ({ ...prev, visible: false }))
+      }
+    }
+  }
+
   const handleCloseMenu = () => {
     setContextMenu(prev => ({ ...prev, visible: false }))
+  }
+
+  const handleCloseChat = () => {
+    setChatModal({ open: false, staff: null })
   }
 
   const currentStaff = staff.find(s => s.id === contextMenu.staffId)
@@ -178,7 +201,15 @@ export default function GameCanvas() {
           onAssignProject={handleAssignProject}
           onToggleAugmentation={handleToggleAugmentation}
           onFire={handleFire}
+          onChat={handleChat}
           onClose={handleCloseMenu}
+        />
+      )}
+      
+      {chatModal.open && chatModal.staff && (
+        <ChatModal
+          staff={chatModal.staff}
+          onClose={handleCloseChat}
         />
       )}
     </div>

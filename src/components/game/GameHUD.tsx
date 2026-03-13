@@ -1,4 +1,5 @@
 import { useGameStore } from '../../store/gameStore'
+import { TrendingUp, TrendingDown } from 'lucide-react'
 
 interface GameHUDProps {
   onPause: () => void
@@ -14,6 +15,7 @@ export default function GameHUD({ onPause, onSpeedChange }: GameHUDProps) {
   const isPaused = useGameStore(state => state.isPaused)
   const speed = useGameStore(state => state.speed)
   const aiIntegration = useGameStore(state => state.aiIntegration)
+  const marketTrends = useGameStore(state => state.marketTrends)
 
   const phaseNames = ['', 'Human Era', 'AI Adoption', 'AI Replacement', 'AI Dominance']
   const phaseColors = ['', 'text-blue-400', 'text-yellow-400', 'text-orange-400', 'text-cyan-400']
@@ -28,6 +30,8 @@ export default function GameHUD({ onPause, onSpeedChange }: GameHUDProps) {
     if (amount >= 1000) return `$${(amount / 1000).toFixed(0)}K`
     return `$${amount}`
   }
+
+  const hotTrends = marketTrends.filter(t => t.isHot).slice(0, 3)
 
   return (
     <div className="absolute inset-x-0 top-0 z-40 pointer-events-none">
@@ -105,6 +109,28 @@ export default function GameHUD({ onPause, onSpeedChange }: GameHUDProps) {
               </button>
             </div>
           </div>
+          
+          {hotTrends.length > 0 && (
+            <div className="mt-2 pt-2 border-t border-gray-700/50 flex items-center gap-3">
+              <span className="text-xs text-gray-500">Trending:</span>
+              {hotTrends.map(trend => (
+                <div 
+                  key={trend.genre}
+                  className="flex items-center gap-1 text-xs bg-gray-800/50 px-2 py-0.5 rounded"
+                >
+                  {trend.multiplier > 1 ? (
+                    <TrendingUp size={12} className="text-green-400" />
+                  ) : (
+                    <TrendingDown size={12} className="text-red-400" />
+                  )}
+                  <span className="text-gray-300 capitalize">{trend.genre}</span>
+                  <span className={trend.multiplier > 1 ? 'text-green-400' : 'text-red-400'}>
+                    {trend.multiplier > 1 ? '+' : ''}{((trend.multiplier - 1) * 100).toFixed(0)}%
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 

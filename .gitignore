@@ -30,3 +30,4 @@ dist-ssr
 
 # Game saves (optional - uncomment if you don't want to track saves)
 # localStorage data is handled client-side
+.vercel

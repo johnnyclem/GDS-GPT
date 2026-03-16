@@ -1,6 +1,13 @@
 import type { OfficeScene } from './OfficeScene'
 import type { Staff } from '../types/staff'
-import type { GameState, GamePhase } from '../types/game'
+import type { Project } from '../types/project'
+import type { GamePhase } from '../types/game'
+
+export interface StateBridgeSyncData {
+  staff: Staff[]
+  phase: GamePhase
+  releasedProjects: Project[]
+}
 
 export class StateBridge {
   private scene: OfficeScene
@@ -12,7 +19,7 @@ export class StateBridge {
     this.scene = scene
   }
 
-  public sync(state: GameState): void {
+  public sync(state: StateBridgeSyncData): void {
     this.scene.updateStaff(state.staff)
     
     this.checkPhaseChange(state.phase)
@@ -35,7 +42,7 @@ export class StateBridge {
     currentProjectIds.forEach(id => {
       if (!this.previousProjectIds.has(id)) {
         this.scene.celebrateAll()
-        this.scene.showNotification('Project Completed!', 'success')
+        this.scene.showNotification('Project Released!', 'success')
       }
     })
   }

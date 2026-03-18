@@ -149,21 +149,39 @@ export const useGameStore = create<GameStore>()(
           }
         });
 
+        // Auto-release projects after testing (1 day delay for "QA")
+        const currentState = get();
+        currentState.projects.forEach(project => {
+          if (project.status === 'testing') {
+            get().releaseProject(project.id);
+          }
+        });
+
         // Process weekly sales for released projects
         if (newDay % 7 === 0) {
-          const salesRevenue = state.releasedProjects.reduce((total, project) => {
+          const currentReleased = get().releasedProjects;
+          let totalSalesRevenue = 0;
+          
+          const updatedReleasedProjects = currentReleased.map(project => {
             const baseSales = 800;
             const scoreMultiplier = (project.reviewScore || 50) / 50;
             const hypeMultiplier = 1 + (project.hype * 0.08);
             const agePenalty = Math.max(0.3, 1 - (newDay - (project.releaseDate ? 1 : 0)) * 0.001);
             const weeklyRevenue = Math.floor(baseSales * scoreMultiplier * hypeMultiplier * agePenalty);
-            return total + weeklyRevenue;
-          }, 0);
+            totalSalesRevenue += weeklyRevenue;
+            
+            return {
+              ...project,
+              weeklySales: weeklyRevenue,
+              totalRevenue: project.totalRevenue + weeklyRevenue,
+            };
+          });
 
-          if (salesRevenue > 0) {
+          if (totalSalesRevenue > 0) {
             set(state => ({
-              cash: state.cash + salesRevenue,
-              totalRevenueGained: state.totalRevenueGained + salesRevenue,
+              releasedProjects: updatedReleasedProjects,
+              cash: state.cash + totalSalesRevenue,
+              totalRevenueGained: state.totalRevenueGained + totalSalesRevenue,
             }));
           }
         }
